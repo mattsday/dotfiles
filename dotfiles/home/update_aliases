@@ -93,7 +93,9 @@ aliases() {
     fi
 
     ls_cmd="ls"
-    if check_cmd gls && test_cmd gls --si; then
+    if check_cmd uu-ls && test_cmd uu-ls --si; then
+        ls_cmd="uu-ls"
+    elif check_cmd gls && test_cmd gls --si; then
         ls_cmd="gls"
     fi
 
