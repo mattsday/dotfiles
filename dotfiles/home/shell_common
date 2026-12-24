@@ -35,6 +35,11 @@ if [ -f "${HOME}/.sdkman/bin/sdkman-init.sh" ]; then
 	export _UPDATE_CALLBACKS='yes|sdk update':"${_UPDATE_CALLBACKS}"
 fi
 
+# Homebrew ssh 	path prefix
+if command -v brew >/dev/null 2>&1 && brew --prefix openssh >/dev/null 2>&1; then
+	export PATH="$(brew --prefix openssh)/bin:$PATH"
+fi
+
 # Find function to quickly look for things in pwd
 f() {
 	find . -iname "*$1*"
