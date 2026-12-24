@@ -19,21 +19,125 @@ if [ -f "${HOME}/.env_common_config" ]; then
 	. "${HOME}/.env_common_config"
 fi
 
+# Helpers to prepend/append directories to PATH/MANPATH without duplicates
+# (works across POSIX sh, dash, bash, ksh, and zsh without word-splitting)
+_path_prepend() {
+	[ -d "${1}" ] || return 0
+	case ":${PATH}:" in
+	*":${1}:"*)
+		_p=":${PATH}:"
+		while :; do
+			case "${_p}" in
+			*":${1}:"*) _p="${_p%%":${1}:"*}:${_p#*":${1}:"}" ;;
+			*) break ;;
+			esac
+		done
+		_p="${_p#:}"
+		_p="${_p%:}"
+		PATH="${1}${_p:+:${_p}}"
+		unset _p
+		;;
+	*)
+		PATH="${1}${PATH:+:${PATH}}"
+		;;
+	esac
+	export PATH
+}
+
+_path_append() {
+	[ -d "${1}" ] || return 0
+	case ":${PATH}:" in
+	*":${1}:"*) ;;
+	*)
+		PATH="${PATH:+${PATH}:}${1}"
+		export PATH
+		;;
+	esac
+}
+
+_manpath_prepend() {
+	[ -d "${1}" ] || return 0
+	case ":${MANPATH}:" in
+	*":${1}:"*)
+		_mp=":${MANPATH}:"
+		while :; do
+			case "${_mp}" in
+			*":${1}:"*) _mp="${_mp%%":${1}:"*}:${_mp#*":${1}:"}" ;;
+			*) break ;;
+			esac
+		done
+		_mp="${_mp#:}"
+		_mp="${_mp%:}"
+		MANPATH="${1}:${_mp}"
+		unset _mp
+		;;
+	*)
+		MANPATH="${1}:${MANPATH:-}"
+		;;
+	esac
+	export MANPATH
+}
+
 # Set some local utilities as default (this must be top of this file after local config)
-# These ones go in front...
-for p in /usr/local/bin /usr/local/sbin; do
-	if [ -d "${p}" ]; then
-		PATH="${p}:${PATH}"
-		export PATH
-	fi
+# These ones go in front (prepended in reverse priority order)...
+for p in /usr/local/sbin /usr/local/bin; do
+	_path_prepend "${p}"
 done
+
+# Homebrew setup (Apple Silicon and Intel macOS; avoids slow brew subprocesses)
+if [ -x /opt/homebrew/bin/brew ]; then
+	HOMEBREW_PREFIX="/opt/homebrew"
+	HOMEBREW_CELLAR="/opt/homebrew/Cellar"
+	HOMEBREW_REPOSITORY="/opt/homebrew"
+	export HOMEBREW_PREFIX HOMEBREW_CELLAR HOMEBREW_REPOSITORY
+elif [ -x /usr/local/bin/brew ] && [ -d /usr/local/Homebrew ]; then
+	HOMEBREW_PREFIX="/usr/local"
+	HOMEBREW_CELLAR="/usr/local/Cellar"
+	HOMEBREW_REPOSITORY="/usr/local/Homebrew"
+	export HOMEBREW_PREFIX HOMEBREW_CELLAR HOMEBREW_REPOSITORY
+fi
+
+if [ -n "${HOMEBREW_PREFIX}" ]; then
+	_path_prepend "${HOMEBREW_PREFIX}/sbin"
+	_path_prepend "${HOMEBREW_PREFIX}/bin"
+	_manpath_prepend "${HOMEBREW_PREFIX}/share/man"
+	if [ -d "${HOMEBREW_PREFIX}/share/info" ]; then
+		case ":${INFOPATH}:" in
+		*":${HOMEBREW_PREFIX}/share/info:"*) ;;
+		*)
+			INFOPATH="${HOMEBREW_PREFIX}/share/info:${INFOPATH:-}"
+			export INFOPATH
+			;;
+		esac
+	fi
+
+	# Optional keg-only GNU utilities
+	for _pkg in gnu-getopt; do
+		_path_prepend "${HOMEBREW_PREFIX}/opt/${_pkg}/bin"
+		_manpath_prepend "${HOMEBREW_PREFIX}/opt/${_pkg}/share/man"
+	done
+
+	# Prefer GNU tools over macOS BSD defaults (coreutils/findutils act as
+	# fallbacks below uutils-* if installed)
+	for _pkg in coreutils findutils ed libtool gnu-indent gnu-time gnu-which gpatch make gawk grep gnu-tar gnu-sed; do
+		_path_prepend "${HOMEBREW_PREFIX}/opt/${_pkg}/libexec/gnubin"
+		_manpath_prepend "${HOMEBREW_PREFIX}/opt/${_pkg}/libexec/gnuman"
+	done
+
+	# Prefer uutils Rust replacements ahead of GNU/BSD defaults
+	for _pkg in uutils-diffutils uutils-findutils uutils-coreutils; do
+		_path_prepend "${HOMEBREW_PREFIX}/opt/${_pkg}/libexec/uubin"
+		_manpath_prepend "${HOMEBREW_PREFIX}/opt/${_pkg}/libexec/uuman"
+	done
+	unset _pkg
+fi
+
 # ...and these go last
-for p in /snap/bin /opt/local/bin "${HOME}/.bin" "${HOME}/bin" "${HOME}/.local/bin" "/opt/flutter/bin"; do
-	if [ -d "${p}" ]; then
-		PATH="${PATH}:${p}"
-		export PATH
-	fi
+for p in /snap/bin "${HOME}/.bin" "${HOME}/bin" "${HOME}/.local/bin" "/opt/flutter/bin"; do
+	_path_append "${p}"
 done
+unset p
+unset -f _path_prepend _path_append _manpath_prepend
 
 # =====================
 # Environment variables

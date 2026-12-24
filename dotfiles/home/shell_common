@@ -35,11 +35,6 @@ if [ -f "${HOME}/.sdkman/bin/sdkman-init.sh" ]; then
 	export _UPDATE_CALLBACKS='yes|sdk update':"${_UPDATE_CALLBACKS}"
 fi
 
-# Homebrew ssh 	path prefix
-if command -v brew >/dev/null 2>&1 && brew --prefix openssh >/dev/null 2>&1; then
-	export PATH="$(brew --prefix openssh)/bin:$PATH"
-fi
-
 # Find function to quickly look for things in pwd
 f() {
 	find . -iname "*$1*"
@@ -120,8 +115,8 @@ elif [ -z "${colours}" ]; then
 fi
 
 # Disable software flow control (XON/OFF) / AKA: why did ctrl-s pause my term?
-if command -v stty >/dev/null 2>&1; then
-	stty -ixon
+if [ -t 0 ] && command -v stty >/dev/null 2>&1; then
+	stty -ixon 2>/dev/null
 fi
 
 # Fixup Visual Studio Code CLI command if running on native Wayland

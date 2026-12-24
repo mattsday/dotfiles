@@ -50,12 +50,18 @@ if [ -f "/etc/os-release" ]; then
 		fi
 	fi
 else
-	# Check if we're running OS X
+	# Check if we're running macOS
 	SYSTEM="$(uname)"
 	if [ "${SYSTEM}" = Darwin ]; then
 		if [ -f "${DOTFILES_ROOT}"/os-bootstraps/mac-bootstrap.sh ]; then
-			info Detected Mac OS X
+			info Detected macOS
 			"${DOTFILES_ROOT}"/os-bootstraps/mac-bootstrap.sh
+		fi
+		# Ensure Homebrew is on PATH for subsequent steps (git.sh, .update_aliases)
+		if [ -x /opt/homebrew/bin/brew ]; then
+			eval "$(/opt/homebrew/bin/brew shellenv sh)"
+		elif [ -x /usr/local/bin/brew ]; then
+			eval "$(/usr/local/bin/brew shellenv sh)"
 		fi
 	elif [ "${SYSTEM}" = FreeBSD ]; then
 		if [ -f "${DOTFILES_ROOT}"/os-bootstraps/freebsd-bootstrap.sh ]; then
@@ -79,5 +85,10 @@ if command -v git >/dev/null 2>&1; then
 fi
 
 if [ -x "${HOME}/.update_aliases" ]; then
-	"${HOME}/.update_aliases" force
+	(
+		if [ -f "${HOME}/.env_common" ]; then
+			. "${HOME}/.env_common"
+		fi
+		"${HOME}/.update_aliases" force
+	)
 fi

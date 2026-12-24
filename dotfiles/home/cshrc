@@ -12,6 +12,50 @@ if ( -e "$HOME/.cshrc_config" ) then
 	source "$HOME/.cshrc_config"
 endif
 
+# Set some local utilities as default (this must be top of this file)
+# These ones go in front...
+foreach p (/usr/local/sbin /usr/local/bin)
+	if ( -d "$p" ) then
+		set path = ($p $path)
+	endif
+end
+
+# Homebrew setup (Apple Silicon and Intel macOS)
+if ( -x /opt/homebrew/bin/brew ) then
+	setenv HOMEBREW_PREFIX /opt/homebrew
+	setenv HOMEBREW_CELLAR /opt/homebrew/Cellar
+	setenv HOMEBREW_REPOSITORY /opt/homebrew
+else if ( -x /usr/local/bin/brew && -d /usr/local/Homebrew ) then
+	setenv HOMEBREW_PREFIX /usr/local
+	setenv HOMEBREW_CELLAR /usr/local/Cellar
+	setenv HOMEBREW_REPOSITORY /usr/local/Homebrew
+endif
+
+if ( $?HOMEBREW_PREFIX ) then
+	foreach p ($HOMEBREW_PREFIX/sbin $HOMEBREW_PREFIX/bin $HOMEBREW_PREFIX/opt/gnu-getopt/bin)
+		if ( -d "$p" ) then
+			set path = ($p $path)
+		endif
+	end
+	foreach pkg (coreutils findutils ed libtool gnu-indent gnu-time gnu-which gpatch make gawk grep gnu-tar gnu-sed)
+		if ( -d "$HOMEBREW_PREFIX/opt/$pkg/libexec/gnubin" ) then
+			set path = ($HOMEBREW_PREFIX/opt/$pkg/libexec/gnubin $path)
+		endif
+	end
+	foreach pkg (uutils-diffutils uutils-findutils uutils-coreutils)
+		if ( -d "$HOMEBREW_PREFIX/opt/$pkg/libexec/uubin" ) then
+			set path = ($HOMEBREW_PREFIX/opt/$pkg/libexec/uubin $path)
+		endif
+	end
+endif
+
+# ...and these go last
+foreach p (/snap/bin "${HOME}/.bin" "${HOME}/bin" "${HOME}/.local/bin")
+	if ( -d "$p" ) then
+		set path = ($path $p)
+	endif
+end
+
 # Load alias definitions
 if ( -e "$HOME/.update_aliases" ) then
 	sh "$HOME/.update_aliases"
@@ -24,20 +68,6 @@ endif
 if ( -e "$HOME/.csh_aliases" ) then
 	source "$HOME/.csh_aliases"
 endif
-
-# Set some local utilities as default (this must be top of this file)
-# These ones go in front...
-foreach p (/usr/local/bin /usr/local/sbin)
-	if ( -d "$p" ) then
-		set path = ($p $path)
-	endif
-end
-# ...and these go last
-foreach p (/snap/bin /opt/local/bin "${HOME}/.bin" "${HOME}/bin" "${HOME}/.local/bin")
-	if ( -d "$p" ) then
-		set path = ($path $p)
-	endif
-end
 
 # =================
 # Alias definitions

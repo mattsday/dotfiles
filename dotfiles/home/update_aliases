@@ -49,7 +49,7 @@ env_variables() {
     add_env BLOCKSIZE k
 
     # Don't enable analytics for things
-    if check_cmd /usr/local/bin/brew; then
+    if check_cmd brew || [ -x /opt/homebrew/bin/brew ] || [ -x /usr/local/bin/brew ]; then
         add_env HOMEBREW_NO_ANALYTICS 1
     fi
     if check_cmd dotnet; then
@@ -93,21 +93,27 @@ aliases() {
     fi
 
     ls_cmd="ls"
-    if check_cmd uu-ls && test_cmd uu-ls --si; then
-        ls_cmd="uu-ls"
-    elif check_cmd gls && test_cmd gls --si; then
-        ls_cmd="gls"
+    if ! test_cmd "ls --si"; then
+        if check_cmd uu-ls && test_cmd "uu-ls --si"; then
+            ls_cmd="uu-ls"
+        elif check_cmd gls && test_cmd "gls --si"; then
+            ls_cmd="gls"
+        fi
     fi
 
     # Attempt to colour ls
-    if test_cmd "${ls_cmd}" --color=auto; then
-        if test_cmd ls --si; then
+    if test_cmd "${ls_cmd} --color=auto"; then
+        if test_cmd "${ls_cmd} --si"; then
             add_alias ls "${ls_cmd} --si --color=auto"
         else
             add_alias ls "${ls_cmd} --color=auto"
         fi
     fi
-    add_alias ll "${ls_cmd} --si -laF"
+    if test_cmd "${ls_cmd} --si"; then
+        add_alias ll "${ls_cmd} --si -laF"
+    else
+        add_alias ll "${ls_cmd} -lahF"
+    fi
     add_alias l "${ls_cmd} -aCF"
 
     # Colour the `ip` command
@@ -115,11 +121,22 @@ aliases() {
         add_alias ip "ip --color=auto"
     fi
 
-    # Use GNU coreutils if possible
-    gtools="find sed tar awk du df"
-    for tool in ${gtools}; do
-        if check_cmd "g${tool}"; then
-            add_alias "${tool}" "g${tool}"
+    # Fall back to uutils/GNU prefixed tools if unprefixed uubin/gnubin isn't on PATH
+    for tool in find xargs; do
+        if ! test_cmd "${tool} --version"; then
+            if check_cmd "uu-${tool}"; then
+                add_alias "${tool}" "uu-${tool}"
+            elif check_cmd "g${tool}"; then
+                add_alias "${tool}" "g${tool}"
+            fi
+        fi
+    done
+
+    for tool in sed tar awk; do
+        if ! test_cmd "${tool} --version | grep -qi GNU"; then
+            if check_cmd "g${tool}"; then
+                add_alias "${tool}" "g${tool}"
+            fi
         fi
     done
 
@@ -128,10 +145,12 @@ aliases() {
         add_alias rsy 'rsync --progress --partial --append-verify -a'
     fi
 
-    # Use GNU grep if possible
+    # Use GNU grep if possible (note macOS BSD grep prints "BSD grep, GNU compatible")
     grep_cmd="grep"
-    if check_cmd ggrep && test_cmd "echo a | ggrep --color=auto"; then
-        grep_cmd="ggrep"
+    if ! test_cmd "grep --version | grep -qi 'GNU grep'"; then
+        if check_cmd ggrep && test_cmd "echo a | ggrep --color=auto a"; then
+            grep_cmd="ggrep"
+        fi
     fi
     # Colour grep if possible
     if test_cmd "echo a | ${grep_cmd} a --color=auto"; then
@@ -139,12 +158,29 @@ aliases() {
     fi
 
     # Use SI units for du and df
-    if test_cmd "ls --si"; then
-        add_alias du "du --si"
+    du_cmd="du"
+    if ! test_cmd "du --si /dev/null"; then
+        if check_cmd uu-du && test_cmd "uu-du --si /dev/null"; then
+            du_cmd="uu-du"
+        elif check_cmd gdu && test_cmd "gdu --si /dev/null"; then
+            du_cmd="gdu"
+        fi
     fi
+    if test_cmd "${du_cmd} --si /dev/null"; then
+        add_alias du "${du_cmd} --si"
+    fi
+
     # Tidy up df's output
-    if test_cmd "df --si -x tmpfs -x devtmpfs -x squashfs"; then
-        add_alias df 'df --si -x tmpfs -x devtmpfs -x squashfs'
+    df_cmd="df"
+    if ! test_cmd "df --si -x tmpfs -x devtmpfs -x squashfs"; then
+        if check_cmd uu-df && test_cmd "uu-df --si -x tmpfs -x devtmpfs -x squashfs"; then
+            df_cmd="uu-df"
+        elif check_cmd gdf && test_cmd "gdf --si -x tmpfs -x devtmpfs -x squashfs"; then
+            df_cmd="gdf"
+        fi
+    fi
+    if test_cmd "${df_cmd} --si -x tmpfs -x devtmpfs -x squashfs"; then
+        add_alias df "${df_cmd} --si -x tmpfs -x devtmpfs -x squashfs"
     fi
 
     # Some bunx/npx shortcuts for various tools
@@ -212,10 +248,6 @@ aliases() {
         if check_cmd /usr/bin/dnf; then
             add_alias dnf 'sudo dnf '
             add_alias yum 'sudo yum '
-        fi
-        # MacPorts
-        if check_cmd /opt/local/bin/port; then
-            add_alias port 'sudo /opt/local/bin/port '
         fi
         # SuSE
         if check_cmd /usr/bin/zypper; then

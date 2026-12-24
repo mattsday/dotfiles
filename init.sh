@@ -186,5 +186,10 @@ if [ -L "${VS_SETTINGS}" ]; then
 	fi
 fi
 
-sh "${HOME}"/.update_aliases force
+(
+	if [ -f "${HOME}/.env_common" ]; then
+		. "${HOME}/.env_common"
+	fi
+	sh "${HOME}"/.update_aliases force
+)
 info Done.

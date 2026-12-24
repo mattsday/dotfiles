@@ -5,7 +5,7 @@ if [[ -z "${DOTFILES_ROOT}" ]]; then
 		DOTFILES_ROOT="$(realpath "$(dirname "$0")")"
 	elif command -v dirname >/dev/null 2>&1; then
 		DOTFILES_ROOT="$(
-			cd "$(dirname "$0")" || return
+			cd "$(dirname "$0")" || exit 1
 			pwd
 		)"
 	else
@@ -17,96 +17,201 @@ fi
 # Load common settings and functions
 . "${DOTFILES_ROOT}/common.sh"
 
-install_ports() {
-	# Get version to download
-	OSX_RELEASE="$(sw_vers -productVersion | cut -f 1 -d .)"
-	if [[ "${OSX_RELEASE}" = 11 ]]; then
-		PORTS_URL="https://github.com/macports/macports-base/releases/download/v2.7.1/MacPorts-2.7.1-11-BigSur.pkg"
-	elif [[ "${OSX_RELEASE}" = 12 ]]; then
-		PORTS_URL="https://github.com/macports/macports-base/releases/download/v2.7.1/MacPorts-2.7.1-12-Monterey.pkg"
-	else
-		error Cannot determine OS X version
-		return
+BREW_BIN=""
+
+find_brew() {
+	if [[ -x /opt/homebrew/bin/brew ]]; then
+		echo "/opt/homebrew/bin/brew"
+	elif [[ -x /usr/local/bin/brew ]]; then
+		echo "/usr/local/bin/brew"
+	elif command -v brew >/dev/null 2>&1; then
+		command -v brew
 	fi
-	INSTALL_FILE="/tmp/macports.pkg"
-	if [[ -f "${INSTALL_FILE}" ]]; then
-		rm "${INSTALL_FILE}" || error Cannot delete "${INSTALL_FILE}"
-	fi
-	curl -s -L -o "${INSTALL_FILE}" "${PORTS_URL}" || error Could not download "${PORTS_URL}"
-	sudo installer -pkg "${INSTALL_FILE}" -target / || error Failed to install "${INSTALL_FILE}"
-	rm "${INSTALL_FILE}" || warn Could not delete "${INSTALL_FILE}"
 }
 
-configure_ports() {
-	xcode-select --install 2>/dev/null
-	if [[ ! -x /opt/local/bin/port ]]; then
-		install_ports
-		if [[ ! -x /opt/local/bin/port ]]; then
-			fail "Could not install MacPorts - do it manually - https://www.macports.org/install.php"
+install_xcode_clt() {
+	if ! xcode-select -p >/dev/null 2>&1; then
+		info "Installing Xcode Command Line Tools"
+		xcode-select --install || warn "Xcode Command Line Tools installation returned non-zero (may already be in progress)"
+	fi
+}
+
+install_homebrew() {
+	info "Installing Homebrew"
+	/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+}
+
+configure_homebrew() {
+	install_xcode_clt
+
+	export HOMEBREW_NO_ANALYTICS=1
+
+	BREW_BIN="$(find_brew)"
+	if [[ -z "${BREW_BIN}" ]]; then
+		install_homebrew
+		BREW_BIN="$(find_brew)"
+		if [[ -z "${BREW_BIN}" ]]; then
+			fail "Could not install Homebrew - install manually from https://brew.sh"
 			return 1
 		fi
 	fi
-	PORTS=(gawk grep shellcheck coreutils bash htop gsed gnutar multimarkdown jq findutils tmux wget ffmpeg youtube-dl watch)
-	for port in "${PORTS[@]}"; do
-		if [[ ! "$(/opt/local/bin/port -q installed "${port}" | wc -l)" -gt 0 ]]; then
-			PORTS_INSTALL+=("${port}")
+
+	# Load Homebrew environment for the rest of this script
+	eval "$("${BREW_BIN}" shellenv bash)"
+
+	info "Updating Homebrew"
+	"${BREW_BIN}" update >/dev/null || warn "Homebrew update failed"
+
+	# Formulae matching Linux workflow and GNU/uutils preferences
+	local -a formulae=(
+		# uutils & GNU replacements for macOS BSD tools
+		uutils-coreutils
+		uutils-findutils
+		diffutils
+		gnu-sed
+		gnu-tar
+		gawk
+		grep
+		gnu-which
+		gnu-time
+		make
+		gpatch
+		less
+		gzip
+
+		# Shells & terminal
+		bash
+		bash-completion@2
+		zsh
+		tmux
+
+		# Networking, dev & utilities
+		openssh
+		git
+		gh
+		vim
+		rsync
+		wget
+		gnupg
+		jq
+		htop
+		watch
+		shellcheck
+		shfmt
+		multimarkdown
+		ffmpeg
+		yt-dlp
+		xz
+		ripgrep
+		fd
+		bat
+		fzf
+		tree
+	)
+
+	local installed_formulae
+	installed_formulae="$("${BREW_BIN}" list --formula -1)"
+
+	local -a formulae_install=()
+	local formula
+	for formula in "${formulae[@]}"; do
+		if ! grep -qxF "${formula}" <<<"${installed_formulae}"; then
+			formulae_install+=("${formula}")
 		fi
 	done
-	if [[ -n "${PORTS_INSTALL[*]}" ]]; then
-		info Installing ports "${PORTS_INSTALL[@]}"
-		sudo /opt/local/bin/port -q install "${PORTS_INSTALL[@]}"
-	fi
-}
 
-configure_git() {
-	# Store git passwords in keychain
-	if command -v git >/dev/null 2>&1 && [[ "$(git config --global --get credential.helper)" != osxkeychain ]]; then
-		info Configuring git to use keychain
-		git config --global credential.helper osxkeychain
+	if ((${#formulae_install[@]} > 0)); then
+		info "Installing Homebrew formulae:" "${formulae_install[@]}"
+		HOMEBREW_NO_AUTO_UPDATE=1 "${BREW_BIN}" install "${formulae_install[@]}" || fail "Failed installing some Homebrew formulae"
 	fi
 }
 
 configure_fonts() {
-	# install jetbrains mono
-	if [[ -f jetbrains-mono-font.sh ]]; then
-		./jetbrains-mono-font.sh
-	elif [[ -f ./os-bootstraps/jetbrains-mono-font.sh ]]; then
-		./os-bootstraps/jetbrains-mono-font.sh
+	# Install JetBrains Mono (prefer Homebrew cask on macOS; skip if already present)
+	if [[ -f "${HOME}/Library/Fonts/JetBrainsMono-Regular.ttf" ]] || [[ -f "/Library/Fonts/JetBrainsMono-Regular.ttf" ]]; then
+		return 0
+	fi
+
+	if [[ -n "${BREW_BIN}" ]]; then
+		local installed_casks
+		installed_casks="$("${BREW_BIN}" list --cask -1 2>/dev/null)"
+		if ! grep -qxF "font-jetbrains-mono" <<<"${installed_casks}"; then
+			info "Installing JetBrains Mono font"
+			HOMEBREW_NO_AUTO_UPDATE=1 "${BREW_BIN}" install --cask font-jetbrains-mono || warn "Failed to install font-jetbrains-mono cask"
+		fi
+	elif [[ -f "${OS_BOOTSTRAP_ROOT}/jetbrains-mono-font.sh" ]]; then
+		"${OS_BOOTSTRAP_ROOT}/jetbrains-mono-font.sh"
 	fi
 }
 
 configure_sudo() {
-	# passwordless sudo
-	if [[ ! -f /etc/sudoers.d/nopasswd-"${USER}" ]]; then
-		info Configuring passwordless sudo
-		echo "${USER}"' ALL=(ALL:ALL) NOPASSWD:ALL' | sudo tee /etc/sudoers.d/nopasswd-"${USER}"
+	# Skip if running as root or sudo is disabled
+	if [[ "${NO_SUDO}" = 1 ]] || [[ "${IS_ROOT}" = 1 ]]; then
+		return 0
+	fi
+	if command -v id >/dev/null 2>&1 && [[ "$(id -u)" = 0 ]]; then
+		return 0
+	fi
+
+	local username
+	if [[ -n "${USER}" ]]; then
+		username="${USER}"
+	else
+		username="$(id -un)"
+	fi
+
+	local sudoers_file="/etc/sudoers.d/nopasswd-${username}"
+	# /etc/sudoers.d is 0750 on macOS, so test with sudo
+	if sudo test ! -f "${sudoers_file}"; then
+		info "Configuring passwordless sudo"
+		local tmp_sudoers
+		tmp_sudoers="$(mktemp)" || {
+			warn "Could not create temporary file for sudoers"
+			return 1
+		}
+		printf '%s ALL=(ALL:ALL) NOPASSWD: ALL\n' "${username}" >"${tmp_sudoers}"
+		local visudo_bin="/usr/sbin/visudo"
+		if [[ ! -x "${visudo_bin}" ]]; then
+			visudo_bin="$(command -v visudo 2>/dev/null)"
+		fi
+		if [[ -n "${visudo_bin}" ]] && "${visudo_bin}" -cf "${tmp_sudoers}" >/dev/null 2>&1; then
+			sudo install -o root -g wheel -m 0440 "${tmp_sudoers}" "${sudoers_file}" || warn "Failed to install ${sudoers_file}"
+		else
+			warn "Generated sudoers file failed visudo validation; skipping"
+		fi
+		rm -f "${tmp_sudoers}"
 	fi
 }
 
-zsh() {
-  if [[ -x /bin/zsh ]] && [[ -f "${OS_BOOTSTRAP_ROOT}/zsh.sh" ]]; then
-    "${OS_BOOTSTRAP_ROOT}/zsh.sh"
-  fi
+configure_zsh() {
+	if command -v zsh >/dev/null 2>&1 && [[ -f "${OS_BOOTSTRAP_ROOT}/zsh.sh" ]]; then
+		"${OS_BOOTSTRAP_ROOT}/zsh.sh"
+	fi
 }
 
 main() {
-	# If being called from update, don't autorun
-	if [[ -n "${_UPDATE_MACPORTS}" ]]; then
-		return
-	fi
-	# Only run on a mac
-	OS="$(uname)"
-	if [[ "${OS}" != "Darwin" ]]; then
-		error Not OS X, stopping
+	# Only run on macOS
+	local os_name
+	os_name="$(uname)"
+	if [[ "${os_name}" != "Darwin" ]]; then
+		error "Not macOS, stopping"
+		exit 1
 	fi
 
-	#configure_homebrew
-	#configure_ferdi
-	configure_ports
-	configure_git
+	configure_homebrew
 	configure_fonts
 	configure_sudo
-	zsh
+	configure_zsh
+
+	# Refresh aliases if run standalone (bootstrap.sh runs this at the end)
+	if [[ -z "${_bootstrap_mattsday}" ]] && [[ -x "${HOME}/.update_aliases" ]]; then
+		(
+			if [[ -f "${HOME}/.env_common" ]]; then
+				. "${HOME}/.env_common"
+			fi
+			"${HOME}/.update_aliases" force
+		)
+	fi
 }
 
 main

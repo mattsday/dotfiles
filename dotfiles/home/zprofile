@@ -1,0 +1,19 @@
+# Load any local config first
+if [[ -f "${HOME}/.zprofile_config" ]]; then
+	. "${HOME}/.zprofile_config"
+fi
+
+# On macOS, /etc/zprofile runs path_helper which reorders PATH/MANPATH after
+# ~/.zshenv. Re-source ~/.env_common so Homebrew and GNU/uutils stay ahead of
+# system defaults.
+if [[ -f "${HOME}/.env_common" ]]; then
+	. "${HOME}/.env_common"
+fi
+
+_ZPROFILE_LOADED=1
+
+# Check for (and source) additional plugins and resources, such as local config
+# files
+if [[ -f "${HOME}/.zprofile_local" ]]; then
+	. "${HOME}/.zprofile_local"
+fi
