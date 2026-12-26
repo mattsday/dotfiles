@@ -45,7 +45,6 @@ autoload -U complist
 # Load some utilities such as zstyle and zformat
 autoload -U zutil
 
-
 # Include Homebrew zsh completions if installed
 if [[ -n "${HOMEBREW_PREFIX}" && -d "${HOMEBREW_PREFIX}/share/zsh/site-functions" ]]; then
 	case ":${FPATH}:" in
@@ -59,16 +58,16 @@ fi
 # Check if autocomplete will work via -Uz
 autoload -Uz compinit 2>/dev/null
 comp_support=$?
-if (( comp_support > 0 )); then
+if ((comp_support > 0)); then
 	autoload -U compinit 2>/dev/null
 	comp_support=$?
 fi
-if (( comp_support == 0 )); then
+if ((comp_support == 0)); then
 	compinit
-    # Enable Kubernetes autocompletion if available
-    if command -v kubectl >/dev/null 2>&1; then
-        source <(kubectl completion zsh)
-    fi
+	# Enable Kubernetes autocompletion if available
+	if command -v kubectl >/dev/null 2>&1; then
+		source <(kubectl completion zsh)
+	fi
 fi
 
 # If a terminal is bold enough to claim XTERM let's assume it can do 256 colours!
@@ -80,16 +79,16 @@ fi
 # Various options, features and keybinds that make life a little bit better...
 
 shell_options=(
-	noautomenu 	# don't select stuff automatically when tabbing if there are options
-	auto_cd 	# Auto CD (i.e. can type '..' to change to parent directory, or 'bin' to change to ./bin)
-	extendedglob 	# Expanded globbing (i.e. allow 'ls -d ^*.jpg' to show non-jpg files)
-	noclobber 	# Require '>!' instead of '>' to overwrite a file
-	correct		# Correct common errors
-	prompt_subst	# Allow dynamic prompt
+	noautomenu   # don't select stuff automatically when tabbing if there are options
+	auto_cd      # Auto CD (i.e. can type '..' to change to parent directory, or 'bin' to change to ./bin)
+	extendedglob # Expanded globbing (i.e. allow 'ls -d ^*.jpg' to show non-jpg files)
+	noclobber    # Require '>!' instead of '>' to overwrite a file
+	correct      # Correct common errors
+	prompt_subst # Allow dynamic prompt
 )
 
 for o in "${shell_options[@]}"; do
-    setopt "${o}"
+	setopt "${o}"
 done
 
 # Ensure ctrl-a/ctrl-e for home/end respectively (emacs compatibility):
@@ -129,12 +128,12 @@ fi
 # Specific options that affect the L&F of the shell
 
 # Evalate directory colours if gnu/uutils coreutils is present
-if command -v dircolors > /dev/null 2>&1; then
-    eval "$(dircolors -b)" && zstyle ':completion:*' list-colors "${(s.:.)LS_COLORS}"
-elif command -v uu-dircolors > /dev/null 2>&1; then
-    eval "$(uu-dircolors -b)" && zstyle ':completion:*' list-colors "${(s.:.)LS_COLORS}"
-elif command -v gdircolors > /dev/null 2>&1; then
-    eval "$(gdircolors -b)" && zstyle ':completion:*' list-colors "${(s.:.)LS_COLORS}"
+if command -v dircolors >/dev/null 2>&1; then
+	eval "$(dircolors -b)" && zstyle ':completion:*' list-colors "${(s.:.)LS_COLORS}"
+elif command -v uu-dircolors >/dev/null 2>&1; then
+	eval "$(uu-dircolors -b)" && zstyle ':completion:*' list-colors "${(s.:.)LS_COLORS}"
+elif command -v gdircolors >/dev/null 2>&1; then
+	eval "$(gdircolors -b)" && zstyle ':completion:*' list-colors "${(s.:.)LS_COLORS}"
 fi
 
 # Set some completion styles and features
@@ -152,13 +151,13 @@ zstyle ':completion:*' rehash yes
 vcs_support=true
 if ! autoload -Uz vcs_info 2>/dev/null; then
 	if ! autoload -U vcs_info 2>/dev/null; then
-        vcs_support=false
-    fi
+		vcs_support=false
+	fi
 fi
 
 zstyle ':vcs_info:*' enable git svn
 zstyle ':vcs_info:*' actionformats '(%s)-[%b|%a] (%a)'
-zstyle ':vcs_info:*' formats       '(%s)-[%b]'
+zstyle ':vcs_info:*' formats '(%s)-[%b]'
 zstyle ':vcs_info:(sv[nk]|bzr):*' branchformat '%b:%r'
 
 # Use the same completion for mosh as ssh:
@@ -170,7 +169,7 @@ zstyle ':completion:*' cache-path ~/.zsh_cache
 
 # Add GCP support
 if [[ -f "/usr/share/google-cloud-sdk/completion.zsh.inc" ]]; then
-    . /usr/share/google-cloud-sdk/completion.zsh.inc
+	. /usr/share/google-cloud-sdk/completion.zsh.inc
 elif [[ -n "${HOMEBREW_PREFIX}" && -f "${HOMEBREW_PREFIX}/share/google-cloud-sdk/path.zsh.inc" ]]; then
 	. "${HOMEBREW_PREFIX}/share/google-cloud-sdk/path.zsh.inc"
 elif [[ -n "${HOMEBREW_PREFIX}" && -f "${HOMEBREW_PREFIX}/Caskroom/google-cloud-sdk/latest/google-cloud-sdk/path.zsh.inc" ]]; then
@@ -183,15 +182,15 @@ unset PROMPT
 unset RPROMPT
 
 _update_prompt() {
-	if (( colours >= 8 )); then
+	if ((colours >= 8)); then
 		# Custom prompt (coloured in yellow and cyan):
 		# If the user is 'matt' don't print it
 		case "${USER}" in
-			matt|mattsday)
-				;;
-			*)
-				OUT="%B%F{green}%n%f%b@"
-				;;
+		matt | mattsday)
+			;;
+		*)
+			OUT="%B%F{green}%n%f%b@"
+			;;
 		esac
 		# Only print hostname if accessed via ssh
 		[[ -n "${SSH_TTY}" ]] && OUT+='%B%F{yellow}%2m%f%b:'
@@ -200,16 +199,16 @@ _update_prompt() {
 	else
 		# If the user is 'matt' don't print it
 		case "${USER}" in
-			matt|mattsday)
-				;;
-			*)
-				OUT="%n@"
-				;;
+		matt | mattsday)
+			;;
+		*)
+			OUT="%n@"
+			;;
 		esac
 		# Only print hostname if accessed via ssh or if root
-   		if [[ -n "${SSH_TTY}" ]] || [[ "${USER}" == root ]]; then
-            OUT+='%m:'
-        fi
+		if [[ -n "${SSH_TTY}" ]] || [[ "${USER}" == root ]]; then
+			OUT+='%m:'
+		fi
 		# Print working directory
 		OUT+="%~%# "
 	fi
@@ -217,7 +216,7 @@ _update_prompt() {
 }
 
 _update_rprompt() {
-	if (( colours >= 8 )); then
+	if ((colours >= 8)); then
 		OUT+='%B%F{green}'"${vcs_info_msg_0_}"'%b%f'
 	else
 		OUT+="${vcs_info_msg_0_}"
@@ -232,17 +231,17 @@ RPROMPT='$(_update_rprompt)'
 
 # Update the terminal title and version control info
 case ${TERM} in
-	xterm*)
-		precmd () {
-			# Check directory for git etc
-			if [[ ${vcs_support} == true ]]; then
-				vcs_info
-			fi
-			# Print xterm title (user@host:~)
-			print -Pn "\e]0;%m: %~\a"
-		}
+xterm*)
+	precmd() {
+		# Check directory for git etc
+		if [[ ${vcs_support} == true ]]; then
+			vcs_info
+		fi
+		# Print xterm title (user@host:~)
+		print -Pn "\e]0;%m: %~\a"
+	}
 	;;
-	*) # Do nothing
+*) ;; # Do nothing
 esac
 
 # ======================
